@@ -87,6 +87,19 @@ The launcher's own page has these rows, top to bottom:
 - **Wallpaper**: one picture from the theme's collection (or its `wallpaper.jpg`), **None**, or **Theme
   default**. A pick holds that picture and stops the rotation until you choose Theme default, press
   Follow theme, or push the theme again.
+- **Random theme**: **Off**, **Every Home return**, **Hourly** or **Daily**. With themes pushed once
+  by `tools/push_themes.py` (one folder per theme under `themes/` in the launcher's external files
+  directory, so the APK carries no wallpaper bytes), the whole theme - layout, colours and wallpaper,
+  whose own rotation keeps working inside it - changes at random, never to the theme just shown while
+  the pool offers another. There is no timer: a change lands only when Home comes up, so a playing app
+  is never interrupted, and intervals missed while the TV was off are not replayed. The pool skips the
+  default theme, a theme whose `config.json` does not parse, and a festival theme whose
+  `festival_until` has passed; a current theme that leaves the pool falls back to another pool theme,
+  or to the single pushed theme when the pool is empty. Off, or no pushed themes, is the single-theme
+  behaviour as before. Device-local keys in `local_overrides.json` in the external files root win over
+  whichever theme is in force, key by key, so a device keeps its `stock_home_redirect` and any dock or
+  other local key through every rotation. Landing on another theme clears the on-TV choices, as
+  pushing a theme does.
 - **Animations** on or off, and **Advanced effects** (tile lift, icon zoom and smooth ambient-colour
   transitions; they may use more memory) once animations are on.
 - **Open on start**, only with `open_on_start_choice`: Off, or an app that opens instead of Home the first

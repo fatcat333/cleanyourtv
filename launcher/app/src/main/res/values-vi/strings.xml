@@ -85,6 +85,11 @@
     <string name="rows_below_dock_label">Số hàng dưới dock</string>
     <string name="wallpaper_label">Hình nền</string>
     <string name="wallpaper_state">Hình nền: %1$s</string>
+    <string name="theme_rotation_label">Theme ngẫu nhiên</string>
+    <string name="theme_rotation_state">Theme ngẫu nhiên: %1$s</string>
+    <string name="theme_rotation_every_home">Mỗi lần về Home</string>
+    <string name="theme_rotation_hourly">Mỗi giờ</string>
+    <string name="theme_rotation_daily">Mỗi ngày</string>
     <string name="wallpaper_none">Không có</string>
     <string name="wallpaper_applied">Đã đổi hình nền</string>
     <string name="wallpaper_theme_default">Theo theme</string>

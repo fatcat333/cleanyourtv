@@ -122,6 +122,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean homeIgnoreChannelKeys;
     /** Launcher settings' change count this Home was built with (see onResume). */
     private long settingsRevision;
+    /** This Home has resumed once, so the next resume is a return to Home (theme rotation). */
+    private boolean themeResumeSeen;
     /** Idle time on Home before ClockActivity; 0 is off (config.xml, home_idle_clock_minutes). */
     private long idleClockMs;
     /** Back on Home opens ClockActivity (config.xml, back_opens_clock). */
@@ -471,6 +473,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         density = getResources().getDisplayMetrics().density;
+        // A cold start is a Home arrival, so a due whole-theme rotation lands before the config is
+        // read. A recreate carries saved state and never rotates again, so a rotation rebuild
+        // cannot loop; returns to Home are handled in onResume. There is no timer anywhere.
+        if (savedInstanceState == null) ThemeRotation.advance(this);
         // config.xml, overlaid by config.json from a pushed theme (see Config and tools/theme.sh).
         Config cfg = Config.load(this);
         homeAppKeys = RemoteKeys.parseAppKeys(cfg.appKeys);
@@ -1126,6 +1132,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onResume();
         resumed = true;
         inFront = true;
+        // A return to Home is the only other moment a whole theme may change: never while another
+        // app is in front, and never from a timer. The first resume of this Home was already
+        // judged in onCreate (or is the rebuild a rotation asked for).
+        if (themeResumeSeen && ThemeRotation.advance(this)) {
+            recreate();
+            return;
+        }
+        themeResumeSeen = true;
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now())) {
             recreate();
