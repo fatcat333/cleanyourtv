@@ -119,6 +119,11 @@
     <string name="rows_below_dock_label">שורות מתחת לשורת המועדפים</string>
     <string name="wallpaper_label">טפט</string>
     <string name="wallpaper_state">טפט: %1$s</string>
+    <string name="theme_rotation_label">ערכת נושא אקראית</string>
+    <string name="theme_rotation_state">ערכת נושא אקראית: %1$s</string>
+    <string name="theme_rotation_every_home">בכל חזרה למסך הבית</string>
+    <string name="theme_rotation_hourly">כל שעה</string>
+    <string name="theme_rotation_daily">כל יום</string>
     <string name="wallpaper_none">ללא</string>
     <string name="wallpaper_applied">הטפט שונה</string>
     <string name="wallpaper_theme_default">ברירת המחדל של ערכת הנושא</string>
