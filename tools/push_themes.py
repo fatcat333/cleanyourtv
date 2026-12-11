@@ -45,8 +45,13 @@ def eligible(folder, today):
         return False, "unsafe folder name"
     if folder.name == "default":
         return False, "the default theme is not rotated into"
+    path = folder / "config.json"
     try:
-        config = json.loads((folder / "config.json").read_text(encoding="utf-8-sig"))
+        if path.stat().st_size > 64 * 1024:
+            # The launcher ignores a config over 64 KB, so printing it here would promise
+            # a pool the TV never rotates.
+            return False, "config.json larger than 64 KB"
+        config = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return False, "config.json missing or not JSON"
     if not isinstance(config, dict):

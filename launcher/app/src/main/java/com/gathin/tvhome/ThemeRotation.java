@@ -2,6 +2,7 @@ package com.gathin.tvhome;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Environment;
 import android.util.Log;
 
 import org.json.JSONObject;
@@ -88,13 +89,16 @@ final class ThemeRotation {
     /**
      * The pool a rotation may pick from, in name order: folders whose {@code config.json} parsed,
      * without {@code default} (that is the plain launcher, not a look to rotate into) and without a
-     * festival theme whose {@code festival_until} has passed or cannot be read.
+     * festival theme whose {@code festival_until} has passed or cannot be read. A null
+     * {@code today} means the clock is not valid yet, so every festival theme stays out until
+     * network time arrives rather than an expired one looking current against an epoch date.
      */
     static List<String> pool(List<Candidate> candidates, LocalDate today) {
         List<String> names = new ArrayList<>();
         for (Candidate c : candidates) {
             if (c == null || !c.valid || !safeName(c.name) || "default".equals(c.name)) continue;
             if (c.festivalUntil != null && !c.festivalUntil.trim().isEmpty()) {
+                if (today == null) continue;
                 try {
                     if (today.isAfter(LocalDate.parse(c.festivalUntil.trim()))) continue;
                 } catch (DateTimeParseException e) {
@@ -111,7 +115,7 @@ final class ThemeRotation {
     static boolean due(String mode, long lastChanged, long now) {
         if (EVERY_HOME.equals(mode)) return true;
         long interval = HOURLY.equals(mode) ? HOUR_MS : DAILY.equals(mode) ? DAY_MS : 0L;
-        if (interval == 0L || now < TIME_VALID_AFTER_MS) return false;
+        if (interval == 0L || !clockValid(now)) return false;
         return lastChanged == 0L || now < lastChanged || now - lastChanged >= interval;
     }
 
@@ -150,6 +154,21 @@ final class ThemeRotation {
         if (theme != null) out.putAll(theme);
         if (local != null) out.putAll(local);
         return out;
+    }
+
+    /** Whether the clock has reached network time, rather than an epoch-era boot value. */
+    static boolean clockValid(long now) {
+        return now >= TIME_VALID_AFTER_MS;
+    }
+
+    /**
+     * Whether the theme folders can be judged at all. Home can start before external storage
+     * mounts (see {@code Config}), and an unmounted or missing root looks exactly like every
+     * theme having been removed, so that arrival must keep the saved state untouched instead
+     * of clearing the current theme and picking again once storage appears.
+     */
+    static boolean storageReady(boolean mounted, File root) {
+        return mounted && root != null;
     }
 
     static String savedMode(Context ctx) {
@@ -199,10 +218,14 @@ final class ThemeRotation {
         String mode = mode(prefs.getString(MODE_KEY, OFF));
         if (OFF.equals(mode)) return false;
         File root = Config.dir(ctx);
-        List<String> pool = pool(candidates(root), LocalDate.now());
+        if (!storageReady(Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState()), root)) {
+            return false;   // storage not mounted yet: keep the saved theme and interval as they are
+        }
+        long now = System.currentTimeMillis();
+        List<String> pool = pool(candidates(root), clockValid(now) ? LocalDate.now() : null);
         String current = prefs.getString(CURRENT_KEY, null);
         Decision decision = resolve(pool, current, mode,
-                prefs.getLong(LAST_CHANGED_KEY, 0L), System.currentTimeMillis(), new Random());
+                prefs.getLong(LAST_CHANGED_KEY, 0L), now, new Random());
         SharedPreferences.Editor editor = prefs.edit().putLong(LAST_CHANGED_KEY, decision.lastChanged);
         if (decision.name == null) editor.remove(CURRENT_KEY);
         else editor.putString(CURRENT_KEY, decision.name);

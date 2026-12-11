@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.io.File;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collections;
@@ -128,6 +129,27 @@ public class ThemeRotationTest {
                 NOW - HOUR, NOW, new Random(5));
         assertTrue(POOL.contains(d.name));
         assertEquals(NOW, d.lastChanged);
+    }
+
+    @Test
+    public void unmountedOrMissingStorageIsNeverJudged() {
+        // Regression: a boot before external storage mounted saw an empty pool, cleared the
+        // saved current theme, and picked again once storage appeared, interval or not.
+        // advance() returns before touching prefs unless this is true.
+        assertFalse(ThemeRotation.storageReady(false, new File("/themes-root")));
+        assertFalse(ThemeRotation.storageReady(true, null));
+        assertFalse(ThemeRotation.storageReady(false, null));
+        assertTrue(ThemeRotation.storageReady(true, new File("/themes-root")));
+    }
+
+    @Test
+    public void festivalThemesStayOutUntilTheClockIsValid() {
+        assertFalse(ThemeRotation.clockValid(1_000L));
+        assertTrue(ThemeRotation.clockValid(NOW));
+        assertEquals(Collections.singletonList("aurora"), ThemeRotation.pool(Arrays.asList(
+                theme("aurora", null, true),
+                theme("halloween", "2026-11-01", true),
+                theme("christmas", "2026-12-26", true)), null));
     }
 
     @Test
