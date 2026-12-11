@@ -35,6 +35,7 @@ public final class LauncherSettingsActivity extends Activity {
     private static final String[] CLOCK_FORMATS = {"system", "12", "24"};
     private final TextView[] clockChoices = new TextView[CLOCK_FORMATS.length];
     private TextView wallpaperChoice;
+    private TextView themeRotationChoice;
     private TextView animationsChoice;
     private TextView advancedChoice;
     private TextView followThemeChoice;
@@ -125,6 +126,8 @@ public final class LauncherSettingsActivity extends Activity {
         }
         wallpaperChoice = findViewById(R.id.wallpaperChoice);
         wallpaperChoice.setOnClickListener(v -> showWallpaperPicker());
+        themeRotationChoice = findViewById(R.id.themeRotationChoice);
+        themeRotationChoice.setOnClickListener(v -> showThemeRotationPicker());
         animationsChoice = findViewById(R.id.animationsChoice);
         animationsChoice.setOnClickListener(v -> {
             animations = !animations;
@@ -184,7 +187,7 @@ public final class LauncherSettingsActivity extends Activity {
     }
 
     private void showWallpaperPicker() {
-        File dir = Config.dir(this);
+        File dir = Config.themeDir(this);   // the theme in force, rotated or pushed
         List<File> images = new java.util.ArrayList<>(WallpaperRotation.images(
                 dir == null ? null : new File(dir, "wallpapers")));
         // A theme with a single wallpaper.jpg offers that picture too (Config maps the choice back to it).
@@ -217,6 +220,39 @@ public final class LauncherSettingsActivity extends Activity {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    /**
+     * Off, every Home return, hourly or daily (ThemeRotation). The change itself only ever lands
+     * when Home comes up, so picking a mode here never interrupts anything.
+     */
+    private void showThemeRotationPicker() {
+        String[] labels = {getString(R.string.off), getString(R.string.theme_rotation_every_home),
+                getString(R.string.theme_rotation_hourly), getString(R.string.theme_rotation_daily)};
+        String current = ThemeRotation.savedMode(this);
+        int checked = 0;
+        for (int i = 0; i < ThemeRotation.MODES.length; i++) {
+            if (ThemeRotation.MODES[i].equals(current)) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.theme_rotation_label)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    choices.edit().putString(ThemeRotation.MODE_KEY, ThemeRotation.MODES[which]).apply();
+                    changed();
+                    refresh();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private String themeRotationLabel() {
+        switch (ThemeRotation.savedMode(this)) {
+            case ThemeRotation.EVERY_HOME: return getString(R.string.theme_rotation_every_home);
+            case ThemeRotation.HOURLY: return getString(R.string.theme_rotation_hourly);
+            case ThemeRotation.DAILY: return getString(R.string.theme_rotation_daily);
+            default: return getString(R.string.off);
+        }
     }
 
     /** Off, then every app with a TV entry point by name. Saved at once; it is read on the next boot. */
@@ -316,6 +352,7 @@ public final class LauncherSettingsActivity extends Activity {
                 "none".equals(wallpaperCurrent) ? getString(R.string.wallpaper_none)
                         : wallpaperCurrent != null ? wallpaperCurrent
                         : getString(R.string.wallpaper_theme_default)));
+        themeRotationChoice.setText(getString(R.string.theme_rotation_state, themeRotationLabel()));
         openOnStartChoice.setText(getString(R.string.open_on_start_state, openOnStartLabel()));
         followThemeChoice.setSelected(!hasOnTvChoices());
     }

@@ -22,6 +22,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +41,8 @@ final class Config {
     private static final String TAG = "TvHome.Config";
     static final String FILE_NAME = "config.json";
     static final String WALLPAPER_NAME = "wallpaper.jpg";
+    /** Device-local keys that win over any theme (see ThemeRotation#merged); in the external files root. */
+    static final String LOCAL_OVERRIDES_NAME = "local_overrides.json";
     static final String SETTINGS_NAME = "launcher_settings";
     static final String ROWS_BELOW_DOCK_KEY = "rows_below_dock";
     static final String WALLPAPER_CHOICE_KEY = "wallpaper_choice";
@@ -445,6 +449,13 @@ final class Config {
         return ctx.getExternalFilesDir(null);
     }
 
+    /** The folder the theme in force lives in: the rotated theme while rotation holds one, else {@link #dir}. */
+    static File themeDir(Context ctx) {
+        File root = dir(ctx);
+        File theme = ThemeRotation.activeDir(ctx, root);
+        return theme != null ? theme : root;
+    }
+
     static Config load(Context ctx) {
         Resources res = ctx.getResources();
         List<String> dock = new ArrayList<>(Arrays.asList(res.getStringArray(R.array.dock_apps)));
@@ -560,10 +571,16 @@ final class Config {
         boolean dockBandAll = res.getBoolean(R.bool.dock_band_all);
         boolean applied = false;
 
-        File dir = dir(ctx);
-        File file = dir != null ? new File(dir, FILE_NAME) : null;
+        File root = dir(ctx);
         boolean mounted = Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState());
-        JSONObject json = readOverlay(ctx, file, mounted);
+        // A rotated whole theme, while the rotation holds a readable one; off, empty or broken
+        // falls back to the single pushed theme in the root, exactly as before rotation existed.
+        // Loading never rotates: only Home coming up does (ThemeRotation#advance), so a key
+        // service reading its config in the background cannot change the theme under a playing app.
+        File theme = mounted ? ThemeRotation.activeDir(ctx, root) : null;
+        File dir = theme != null ? theme : root;
+        File file = dir != null ? new File(dir, FILE_NAME) : null;
+        JSONObject json = readOverlay(ctx, root, file, mounted);
         if (json != null) {
             applied = true;
             dock = stringList(json, "dock_apps", dock);
@@ -685,7 +702,7 @@ final class Config {
         // current theme without clearing choices from an older launcher version.
         SharedPreferences choices = ctx.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE);
         // Unmounted storage looks like a theme reset; compare only once the file is readable.
-        if (mounted) syncThemeChoices(choices, dir, file);
+        if (mounted) syncThemeChoices(choices, root, file, theme == null ? null : theme.getName());
         int chosenColumns = choices.getInt("columns", columns);
         if (chosenColumns >= 4 && chosenColumns <= 7) columns = chosenColumns;
         int chosenRows = choices.getInt(ROWS_BELOW_DOCK_KEY, rowsBelow);
@@ -775,10 +792,14 @@ final class Config {
         return races;
     }
 
-    private static void syncThemeChoices(SharedPreferences choices, File dir, File config) {
+    private static void syncThemeChoices(SharedPreferences choices, File dir, File config, String theme) {
         File revision = dir == null ? null : new File(dir, THEME_REVISION_NAME);
         String token = revisionToken(revision);
-        String signature = fileStamp(config) + ":" + token;
+        // A rotation landing on another theme clears the on-TV choices like a theme push does, so
+        // the whole theme shows; the single pushed theme keeps its old signature, so an upgrade
+        // with rotation off clears nothing.
+        String signature = theme == null ? fileStamp(config) + ":" + token
+                : "theme:" + theme + ":" + fileStamp(config);
         String seen = choices.getString(THEME_SIGNATURE_KEY, null);
         if (seen == null) {
             // Existing preferences survive an app upgrade, unless the first launch follows an
@@ -821,10 +842,14 @@ final class Config {
      * start before the card is mounted (seen at every boot on a Xiaomi MiTV-MTEQ0), and without the copy it comes
      * up with the built-in dock order. A missing file on mounted storage still means no overlay.
      */
-    private static JSONObject readOverlay(Context ctx, File file, boolean mounted) {
+    private static JSONObject readOverlay(Context ctx, File root, File file, boolean mounted) {
         File copy = new File(ctx.getFilesDir(), FILE_NAME);
-        if (!mounted) return read(copy);
-        JSONObject json = read(file);
+        if (!mounted) return readJson(copy);
+        // Device-local overrides win over whichever theme is in force, and the kept copy is the
+        // merged result, so a boot before storage mounts still carries the device's own keys
+        // (its stock_home_redirect above all).
+        JSONObject json = mergeJson(readJson(file),
+                root == null ? null : readJson(new File(root, LOCAL_OVERRIDES_NAME)));
         if (json == null) {
             copy.delete();
         } else {
@@ -835,6 +860,26 @@ final class Config {
             }
         }
         return json;
+    }
+
+    /** A theme with the device's local overrides over it; either side may be missing. */
+    private static JSONObject mergeJson(JSONObject theme, JSONObject local) {
+        if (theme == null) return local;
+        if (local == null) return theme;
+        return new JSONObject(ThemeRotation.merged(toMap(theme), toMap(local)));
+    }
+
+    private static Map<String, Object> toMap(JSONObject json) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Iterator<String> keys = json.keys(); keys.hasNext(); ) {
+            String key = keys.next();
+            out.put(key, json.opt(key));
+        }
+        return out;
+    }
+
+    static JSONObject readJson(File file) {
+        return read(file);
     }
 
     private static JSONObject read(File file) {
